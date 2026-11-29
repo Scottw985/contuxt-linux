@@ -1,0 +1,49 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Welcome window for the live session. Started with --autostart at login; it
+# then stays quiet once it has been closed with "Show at startup" unticked.
+set -u
+
+state=${XDG_CONFIG_HOME:-$HOME/.config}/contuxt/welcome-hidden
+
+if [ "${1:-}" = --autostart ] && [ -e "$state" ]; then
+    exit 0
+fi
+
+show=FALSE
+[ "${1:-}" = --autostart ] || { [ -e "$state" ] || show=TRUE; }
+
+text="<span size='x-large' weight='bold'>Welcome to Contuxt Linux</span>
+
+A live XFCE desktop for rescue work and for trying things out.
+Everything runs from memory: nothing touches your disks unless you ask,
+and changes are gone after a reboot.
+
+Swap is compressed in RAM (zram) and inbound network traffic is
+blocked by default. Run <tt>contuxt-sysreport</tt> to see both."
+
+result=$(yad --form \
+    --title="Welcome to Contuxt Linux" \
+    --window-icon=contuxt-logo \
+    --image=contuxt-logo \
+    --text="$text" \
+    --width=560 --fixed --center --borders=18 \
+    --field="Install to disk (archinstall):FBTN" \
+        "xfce4-terminal --title=archinstall -x sudo archinstall" \
+    --field="System info:FBTN" \
+        "xfce4-terminal --hold --title=System\ info -x sh -c 'fastfetch; contuxt-sysreport'" \
+    --field="Open README:FBTN" \
+        "xdg-open /usr/share/doc/contuxt/README.txt" \
+    --field="Show at startup:CHK" "$show" \
+    --button="Close!window-close:0")
+status=$?
+
+# Closing via the window manager (status 252) keeps the current setting.
+[ "$status" -eq 0 ] || exit 0
+
+mkdir -p "$(dirname "$state")"
+case $result in
+    *TRUE*) rm -f "$state" ;;
+    *) touch "$state" ;;
+esac

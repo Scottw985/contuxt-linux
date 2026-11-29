@@ -1,0 +1,4 @@
+scripts/in-container.sh scripts/smoke-test.sh
+Booting out/contuxt-2026.11.28-x86_64.iso (timeout 300s)
+PASS: 'CONTUXT_BOOT_OK' seen after 50s
+qemu-system-x86_64: terminating on signal 15 from pid 7 (bash)

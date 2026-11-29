@@ -1,0 +1,16 @@
+# remove from airootfs!
+# os-release and issue belong to the filesystem package. Shipping them in
+# airootfs would conflict with it, so they are replaced once it is installed.
+
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+
+[Action]
+Description = Applying Contuxt branding to os-release and issue...
+When = PostTransaction
+Depends = coreutils
+Depends = sh
+Exec = /bin/sh -c "cp /usr/share/contuxt/os-release /usr/lib/os-release && cp /usr/share/contuxt/issue /etc/issue"

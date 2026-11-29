@@ -1,0 +1,15 @@
+# The live system boots with an empty machine-id, so systemd applies unit
+# presets on every boot, and systemd's own 90-systemd.preset would turn
+# networkd and resolved back on next to NetworkManager. Presets are read in
+# lexical order and the first match wins.
+disable systemd-networkd.service
+disable systemd-networkd.socket
+disable systemd-networkd-varlink.socket
+disable systemd-networkd-wait-online.service
+disable systemd-resolved.service
+disable iwd.service
+
+enable NetworkManager.service
+enable NetworkManager-wait-online.service
+enable NetworkManager-dispatcher.service
+enable lightdm.service

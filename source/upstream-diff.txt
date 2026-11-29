@@ -1,0 +1,1315 @@
+# diff -ruN releng/ (from archiso 92-1) profile/
+
+diff -ruN --no-dereference releng/airootfs/etc/contuxt/firewall.nft profile/airootfs/etc/contuxt/firewall.nft
+--- releng/airootfs/etc/contuxt/firewall.nft
++++ profile/airootfs/etc/contuxt/firewall.nft
+@@ -0,0 +1,28 @@
++#!/usr/bin/nft -f
++# Default-deny inbound filter. Outbound and forwarded traffic are untouched.
++#
++# Everything lives in its own table so loading and unloading never touches
++# rules from other software (Docker, libvirt, a user's own nftables.conf).
++
++# Create-then-delete makes reloading idempotent.
++table inet contuxt
++delete table inet contuxt
++
++table inet contuxt {
++    chain input {
++        type filter hook input priority filter; policy drop;
++
++        ct state invalid drop
++        ct state { established, related } accept
++        iifname "lo" accept
++
++        meta l4proto icmp accept
++        meta l4proto ipv6-icmp accept
++
++        # DHCP replies can arrive before conntrack has seen a request.
++        udp sport 67 udp dport 68 accept
++        ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
++
++        counter comment "dropped by policy"
++    }
++}
+diff -ruN --no-dereference releng/airootfs/etc/group profile/airootfs/etc/group
+--- releng/airootfs/etc/group
++++ profile/airootfs/etc/group
+@@ -0,0 +1,7 @@
++root:x:0:root
++wheel:x:10:contuxt
++network:x:90:contuxt
++video:x:91:contuxt
++audio:x:92:contuxt
++contuxt:x:1000:
++autologin:x:1001:contuxt
+diff -ruN --no-dereference releng/airootfs/etc/gshadow profile/airootfs/etc/gshadow
+--- releng/airootfs/etc/gshadow
++++ profile/airootfs/etc/gshadow
+@@ -0,0 +1,7 @@
++root:!*::root
++wheel:!*::contuxt
++network:!*::contuxt
++video:!*::contuxt
++audio:!*::contuxt
++contuxt:!*::
++autologin:!*::contuxt
+diff -ruN --no-dereference releng/airootfs/etc/hostname profile/airootfs/etc/hostname
+--- releng/airootfs/etc/hostname
++++ profile/airootfs/etc/hostname
+@@ -1 +1 @@
+-archiso
++contuxt
+diff -ruN --no-dereference releng/airootfs/etc/lightdm/lightdm.conf.d/50-contuxt.conf profile/airootfs/etc/lightdm/lightdm.conf.d/50-contuxt.conf
+--- releng/airootfs/etc/lightdm/lightdm.conf.d/50-contuxt.conf
++++ profile/airootfs/etc/lightdm/lightdm.conf.d/50-contuxt.conf
+@@ -0,0 +1,10 @@
++[LightDM]
++# tty1 keeps the root autologin console from releng for rescue work.
++minimum-vt=7
++
++[Seat:*]
++greeter-session=lightdm-gtk-greeter
++user-session=xfce
++autologin-user=contuxt
++autologin-session=xfce
++autologin-user-timeout=0
+diff -ruN --no-dereference releng/airootfs/etc/motd profile/airootfs/etc/motd
+--- releng/airootfs/etc/motd
++++ profile/airootfs/etc/motd
+@@ -1,11 +1,12 @@
+-To install [38;2;23;147;209mArch Linux[0m follow the installation guide:
+-https://wiki.archlinux.org/title/Installation_guide
+ 
+-For Wi-Fi, authenticate to the wireless network using the [35miwctl[0m utility.
+-For mobile broadband (WWAN) modems, connect with the [35mmmcli[0m utility.
+-Ethernet, WLAN and WWAN interfaces using DHCP should work automatically.
++Welcome to [38;2;46;139;139mContuxt Linux[0m, a live desktop and rescue system.
+ 
+-After connecting to the internet, the installation guide can be accessed
+-via the convenience script [35mInstallation_guide[0m.
++  [36mcontuxt-sysreport[0m        hardware, boot mode, zram and firewall summary
++  [36mfastfetch[0m                system overview
++  [36mnmtui[0m                    connect to a wired or wireless network
++  [36msudo nft list ruleset[0m    show the inbound firewall rules
++  [36marchinstall[0m              install Arch Linux to disk
++
++The graphical session runs on tty7 (Ctrl+Alt+F7). Live user: contuxt / contuxt.
++Nothing is written to disk; all changes are lost on reboot.
+ 
+-[41m [41m [41m [40m [44m [40m [41m [46m [45m [41m [46m [43m [41m [44m [45m [40m [44m [40m [41m [44m [41m [41m [46m [42m [41m [44m [43m [41m [45m [40m [40m [44m [40m [41m [44m [42m [41m [46m [44m [41m [46m [47m [0m
+diff -ruN --no-dereference releng/airootfs/etc/pacman.d/hooks/contuxt-branding.hook profile/airootfs/etc/pacman.d/hooks/contuxt-branding.hook
+--- releng/airootfs/etc/pacman.d/hooks/contuxt-branding.hook
++++ profile/airootfs/etc/pacman.d/hooks/contuxt-branding.hook
+@@ -0,0 +1,16 @@
++# remove from airootfs!
++# os-release and issue belong to the filesystem package. Shipping them in
++# airootfs would conflict with it, so they are replaced once it is installed.
++
++[Trigger]
++Operation = Install
++Operation = Upgrade
++Type = Package
++Target = filesystem
++
++[Action]
++Description = Applying Contuxt branding to os-release and issue...
++When = PostTransaction
++Depends = coreutils
++Depends = sh
++Exec = /bin/sh -c "cp /usr/share/contuxt/os-release /usr/lib/os-release && cp /usr/share/contuxt/issue /etc/issue"
+diff -ruN --no-dereference releng/airootfs/etc/passwd profile/airootfs/etc/passwd
+--- releng/airootfs/etc/passwd
++++ profile/airootfs/etc/passwd
+@@ -1 +1,2 @@
+ root:x:0:0:root:/root:/usr/bin/zsh
++contuxt:x:1000:1000:Contuxt Live:/home/contuxt:/bin/bash
+diff -ruN --no-dereference releng/airootfs/etc/polkit-1/rules.d/49-contuxt-live.rules profile/airootfs/etc/polkit-1/rules.d/49-contuxt-live.rules
+--- releng/airootfs/etc/polkit-1/rules.d/49-contuxt-live.rules
++++ profile/airootfs/etc/polkit-1/rules.d/49-contuxt-live.rules
+@@ -0,0 +1,7 @@
++// Match the sudoers rule for the live session so graphical tools that use
++// pkexec (GParted, for one) work without an authentication agent.
++polkit.addRule(function (action, subject) {
++    if (subject.isInGroup("wheel")) {
++        return polkit.Result.YES;
++    }
++});
+diff -ruN --no-dereference releng/airootfs/etc/profile.d/contuxt-prompt.sh profile/airootfs/etc/profile.d/contuxt-prompt.sh
+--- releng/airootfs/etc/profile.d/contuxt-prompt.sh
++++ profile/airootfs/etc/profile.d/contuxt-prompt.sh
+@@ -0,0 +1,5 @@
++# Teal prompt for interactive bash. Login shells get it through /etc/profile;
++# terminals in the desktop session get it from ~/.bashrc.
++if [ -n "${BASH_VERSION:-}" ] && [[ $- == *i* ]]; then
++    PS1='\[\e[38;2;46;139;139m\]\u@\h\[\e[0m\] \[\e[1m\]\W\[\e[0m\] \$ '
++fi
+diff -ruN --no-dereference releng/airootfs/etc/shadow profile/airootfs/etc/shadow
+--- releng/airootfs/etc/shadow
++++ profile/airootfs/etc/shadow
+@@ -1 +1,2 @@
+ root::14871::::::
++contuxt:$6$contuxtlivemedia$Nxcg4MWwM1Lg1qz5zXPFgcW29KJcfVQ3VJg0D/oT969jSHXX.u0IaDqS/DdGLKjQ5E3BLZkPnwENcJCzmGZ2f0:14871::::::
+diff -ruN --no-dereference releng/airootfs/etc/skel/.bashrc profile/airootfs/etc/skel/.bashrc
+--- releng/airootfs/etc/skel/.bashrc
++++ profile/airootfs/etc/skel/.bashrc
+@@ -0,0 +1,12 @@
++#
++# ~/.bashrc
++#
++
++# If not running interactively, don't do anything
++[[ $- != *i* ]] && return
++
++alias ls='ls --color=auto'
++alias grep='grep --color=auto'
++alias ll='ls -lh'
++
++[ -r /etc/profile.d/contuxt-prompt.sh ] && . /etc/profile.d/contuxt-prompt.sh
+diff -ruN --no-dereference releng/airootfs/etc/skel/.config/xfce4/panel/launcher-3/terminal.desktop profile/airootfs/etc/skel/.config/xfce4/panel/launcher-3/terminal.desktop
+--- releng/airootfs/etc/skel/.config/xfce4/panel/launcher-3/terminal.desktop
++++ profile/airootfs/etc/skel/.config/xfce4/panel/launcher-3/terminal.desktop
+@@ -0,0 +1,5 @@
++[Desktop Entry]
++Type=Application
++Name=Terminal
++Exec=xfce4-terminal
++Icon=org.xfce.terminal
+diff -ruN --no-dereference releng/airootfs/etc/skel/.config/xfce4/panel/launcher-4/firefox.desktop profile/airootfs/etc/skel/.config/xfce4/panel/launcher-4/firefox.desktop
+--- releng/airootfs/etc/skel/.config/xfce4/panel/launcher-4/firefox.desktop
++++ profile/airootfs/etc/skel/.config/xfce4/panel/launcher-4/firefox.desktop
+@@ -0,0 +1,5 @@
++[Desktop Entry]
++Type=Application
++Name=Firefox
++Exec=firefox %u
++Icon=firefox
+diff -ruN --no-dereference releng/airootfs/etc/skel/.config/xfce4/panel/launcher-5/files.desktop profile/airootfs/etc/skel/.config/xfce4/panel/launcher-5/files.desktop
+--- releng/airootfs/etc/skel/.config/xfce4/panel/launcher-5/files.desktop
++++ profile/airootfs/etc/skel/.config/xfce4/panel/launcher-5/files.desktop
+@@ -0,0 +1,5 @@
++[Desktop Entry]
++Type=Application
++Name=Files
++Exec=thunar
++Icon=org.xfce.thunar
+diff -ruN --no-dereference releng/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml profile/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
+--- releng/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
++++ profile/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
+@@ -0,0 +1,23 @@
++<?xml version="1.0" encoding="UTF-8"?>
++
++<!--
++  Kept in the home directory template because xfce4-settings owns the system-wide
++  /etc/xdg copy of this file.
++-->
++<channel name="xsettings" version="1.0">
++  <property name="Net" type="empty">
++    <property name="ThemeName" type="string" value="Materia-dark"/>
++    <property name="IconThemeName" type="string" value="Papirus-Dark"/>
++  </property>
++  <property name="Gtk" type="empty">
++    <property name="FontName" type="string" value="Noto Sans 10"/>
++    <property name="MonospaceFontName" type="string" value="JetBrains Mono 10"/>
++    <property name="CursorThemeName" type="string" value="Adwaita"/>
++  </property>
++  <property name="Xft" type="empty">
++    <property name="Antialias" type="int" value="1"/>
++    <property name="Hinting" type="int" value="1"/>
++    <property name="HintStyle" type="string" value="hintslight"/>
++    <property name="RGBA" type="string" value="rgb"/>
++  </property>
++</channel>
+diff -ruN --no-dereference releng/airootfs/etc/sudoers.d/10-contuxt-live profile/airootfs/etc/sudoers.d/10-contuxt-live
+--- releng/airootfs/etc/sudoers.d/10-contuxt-live
++++ profile/airootfs/etc/sudoers.d/10-contuxt-live
+@@ -0,0 +1,3 @@
++# Live session only: the medium is throwaway, so wheel gets root without a
++# password prompt.
++%wheel ALL=(ALL:ALL) NOPASSWD: ALL
+diff -ruN --no-dereference releng/airootfs/etc/sysctl.d/99-contuxt-hardening.conf profile/airootfs/etc/sysctl.d/99-contuxt-hardening.conf
+--- releng/airootfs/etc/sysctl.d/99-contuxt-hardening.conf
++++ profile/airootfs/etc/sysctl.d/99-contuxt-hardening.conf
+@@ -0,0 +1,18 @@
++# Hide kernel addresses and the kernel log from unprivileged users.
++kernel.kptr_restrict = 2
++kernel.dmesg_restrict = 1
++
++# Drop packets whose source address would not be routed back out of the
++# interface they arrived on.
++net.ipv4.conf.all.rp_filter = 1
++net.ipv4.conf.default.rp_filter = 1
++
++net.ipv4.tcp_syncookies = 1
++
++# A live desktop is never a router: ignore and don't send ICMP redirects.
++net.ipv4.conf.all.accept_redirects = 0
++net.ipv4.conf.default.accept_redirects = 0
++net.ipv6.conf.all.accept_redirects = 0
++net.ipv6.conf.default.accept_redirects = 0
++net.ipv4.conf.all.send_redirects = 0
++net.ipv4.conf.default.send_redirects = 0
+diff -ruN --no-dereference releng/airootfs/etc/sysctl.d/99-contuxt-zram.conf profile/airootfs/etc/sysctl.d/99-contuxt-zram.conf
+--- releng/airootfs/etc/sysctl.d/99-contuxt-zram.conf
++++ profile/airootfs/etc/sysctl.d/99-contuxt-zram.conf
+@@ -0,0 +1,8 @@
++# Tuning for swap on zram. Swapping to compressed RAM is far cheaper than
++# dropping page cache that has to be read back from the boot medium, so the
++# kernel is told to prefer it.
++vm.swappiness = 180
++vm.watermark_boost_factor = 0
++vm.watermark_scale_factor = 125
++# No readahead: neighbouring pages on zram are not stored together.
++vm.page-cluster = 0
+diff -ruN --no-dereference releng/airootfs/etc/systemd/journald.conf.d/contuxt.conf profile/airootfs/etc/systemd/journald.conf.d/contuxt.conf
+--- releng/airootfs/etc/systemd/journald.conf.d/contuxt.conf
++++ profile/airootfs/etc/systemd/journald.conf.d/contuxt.conf
+@@ -0,0 +1,4 @@
++[Journal]
++# The journal lives in RAM on live media; keep it from crowding out programs.
++Storage=volatile
++RuntimeMaxUse=64M
+diff -ruN --no-dereference releng/airootfs/etc/systemd/network/20-ethernet.network profile/airootfs/etc/systemd/network/20-ethernet.network
+--- releng/airootfs/etc/systemd/network/20-ethernet.network
++++ profile/airootfs/etc/systemd/network/20-ethernet.network
+@@ -1,22 +0,0 @@
+-[Match]
+-Type=ether
+-# Exclude virtual Ethernet interfaces
+-Kind=!*
+-
+-[Link]
+-RequiredForOnline=routable
+-
+-[Network]
+-DHCP=yes
+-MulticastDNS=yes
+-
+-# systemd-networkd does not set per-interface-type default route metrics
+-# https://github.com/systemd/systemd/issues/17698
+-# Explicitly set route metric, so that Ethernet is preferred over Wi-Fi and Wi-Fi is preferred over mobile broadband.
+-# Use values from NetworkManager. From nm_device_get_route_metric_default in
+-# https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/blob/main/src/core/devices/nm-device.c
+-[DHCPv4]
+-RouteMetric=100
+-
+-[IPv6AcceptRA]
+-RouteMetric=100
+diff -ruN --no-dereference releng/airootfs/etc/systemd/network/20-wlan.network profile/airootfs/etc/systemd/network/20-wlan.network
+--- releng/airootfs/etc/systemd/network/20-wlan.network
++++ profile/airootfs/etc/systemd/network/20-wlan.network
+@@ -1,20 +0,0 @@
+-[Match]
+-Type=wlan
+-
+-[Link]
+-RequiredForOnline=routable
+-
+-[Network]
+-DHCP=yes
+-MulticastDNS=yes
+-
+-# systemd-networkd does not set per-interface-type default route metrics
+-# https://github.com/systemd/systemd/issues/17698
+-# Explicitly set route metric, so that Ethernet is preferred over Wi-Fi and Wi-Fi is preferred over mobile broadband.
+-# Use values from NetworkManager. From nm_device_get_route_metric_default in
+-# https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/blob/main/src/core/devices/nm-device.c
+-[DHCPv4]
+-RouteMetric=600
+-
+-[IPv6AcceptRA]
+-RouteMetric=600
+diff -ruN --no-dereference releng/airootfs/etc/systemd/network/20-wwan.network profile/airootfs/etc/systemd/network/20-wwan.network
+--- releng/airootfs/etc/systemd/network/20-wwan.network
++++ profile/airootfs/etc/systemd/network/20-wwan.network
+@@ -1,19 +0,0 @@
+-[Match]
+-Type=wwan
+-
+-[Link]
+-RequiredForOnline=routable
+-
+-[Network]
+-DHCP=yes
+-
+-# systemd-networkd does not set per-interface-type default route metrics
+-# https://github.com/systemd/systemd/issues/17698
+-# Explicitly set route metric, so that Ethernet is preferred over Wi-Fi and Wi-Fi is preferred over mobile broadband.
+-# Use values from NetworkManager. From nm_device_get_route_metric_default in
+-# https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/blob/main/src/core/devices/nm-device.c
+-[DHCPv4]
+-RouteMetric=700
+-
+-[IPv6AcceptRA]
+-RouteMetric=700
+diff -ruN --no-dereference releng/airootfs/etc/systemd/networkd.conf.d/ipv6-privacy-extensions.conf profile/airootfs/etc/systemd/networkd.conf.d/ipv6-privacy-extensions.conf
+--- releng/airootfs/etc/systemd/networkd.conf.d/ipv6-privacy-extensions.conf
++++ profile/airootfs/etc/systemd/networkd.conf.d/ipv6-privacy-extensions.conf
+@@ -1,2 +0,0 @@
+-[Network]
+-IPv6PrivacyExtensions=yes
+diff -ruN --no-dereference releng/airootfs/etc/systemd/resolved.conf.d/archiso.conf profile/airootfs/etc/systemd/resolved.conf.d/archiso.conf
+--- releng/airootfs/etc/systemd/resolved.conf.d/archiso.conf
++++ profile/airootfs/etc/systemd/resolved.conf.d/archiso.conf
+@@ -1,4 +0,0 @@
+-# Default systemd-resolved configuration for archiso
+-
+-[Resolve]
+-MulticastDNS=yes
+diff -ruN --no-dereference releng/airootfs/etc/systemd/system/contuxt-firewall.service profile/airootfs/etc/systemd/system/contuxt-firewall.service
+--- releng/airootfs/etc/systemd/system/contuxt-firewall.service
++++ profile/airootfs/etc/systemd/system/contuxt-firewall.service
+@@ -0,0 +1,18 @@
++[Unit]
++Description=Contuxt default-deny inbound firewall
++Documentation=file:///usr/share/doc/contuxt/README.txt
++# Load before any interface is configured, like nftables.service does.
++Wants=network-pre.target
++Before=network-pre.target shutdown.target
++Conflicts=shutdown.target
++DefaultDependencies=no
++
++[Service]
++Type=oneshot
++RemainAfterExit=yes
++ExecStart=/usr/bin/nft -f /etc/contuxt/firewall.nft
++ExecReload=/usr/bin/nft -f /etc/contuxt/firewall.nft
++ExecStop=/usr/bin/nft delete table inet contuxt
++
++[Install]
++WantedBy=sysinit.target
+diff -ruN --no-dereference releng/airootfs/etc/systemd/system/contuxt-sysreport.service profile/airootfs/etc/systemd/system/contuxt-sysreport.service
+--- releng/airootfs/etc/systemd/system/contuxt-sysreport.service
++++ profile/airootfs/etc/systemd/system/contuxt-sysreport.service
+@@ -0,0 +1,13 @@
++[Unit]
++Description=Contuxt boot report
++Documentation=file:///usr/share/doc/contuxt/README.txt
++After=contuxt-firewall.service swap.target network.target systemd-user-sessions.service
++
++[Service]
++Type=oneshot
++RemainAfterExit=yes
++ExecStart=/usr/local/bin/contuxt-sysreport --boot
++StandardOutput=journal+console
++
++[Install]
++WantedBy=multi-user.target
+diff -ruN --no-dereference releng/airootfs/etc/systemd/system/systemd-networkd-wait-online.service.d/wait-for-only-one-interface.conf profile/airootfs/etc/systemd/system/systemd-networkd-wait-online.service.d/wait-for-only-one-interface.conf
+--- releng/airootfs/etc/systemd/system/systemd-networkd-wait-online.service.d/wait-for-only-one-interface.conf
++++ profile/airootfs/etc/systemd/system/systemd-networkd-wait-online.service.d/wait-for-only-one-interface.conf
+@@ -1,6 +0,0 @@
+-# Allow systemd-networkd-wait-online to succeed with one interface, otherwise, if multiple network interfaces exist,
+-# network-online.target gets needlessly delayed.
+-# See https://wiki.archlinux.org/title/systemd-networkd#systemd-networkd-wait-online
+-[Service]
+-ExecStart=
+-ExecStart=/usr/lib/systemd/systemd-networkd-wait-online --any
+diff -ruN --no-dereference releng/airootfs/etc/systemd/system-preset/10-contuxt.preset profile/airootfs/etc/systemd/system-preset/10-contuxt.preset
+--- releng/airootfs/etc/systemd/system-preset/10-contuxt.preset
++++ profile/airootfs/etc/systemd/system-preset/10-contuxt.preset
+@@ -0,0 +1,15 @@
++# The live system boots with an empty machine-id, so systemd applies unit
++# presets on every boot, and systemd's own 90-systemd.preset would turn
++# networkd and resolved back on next to NetworkManager. Presets are read in
++# lexical order and the first match wins.
++disable systemd-networkd.service
++disable systemd-networkd.socket
++disable systemd-networkd-varlink.socket
++disable systemd-networkd-wait-online.service
++disable systemd-resolved.service
++disable iwd.service
++
++enable NetworkManager.service
++enable NetworkManager-wait-online.service
++enable NetworkManager-dispatcher.service
++enable lightdm.service
+diff -ruN --no-dereference releng/airootfs/etc/systemd/zram-generator.conf profile/airootfs/etc/systemd/zram-generator.conf
+--- releng/airootfs/etc/systemd/zram-generator.conf
++++ profile/airootfs/etc/systemd/zram-generator.conf
+@@ -0,0 +1,7 @@
++# The live root filesystem already lives in RAM, so a compressed swap device
++# there is the only swap available and stretches memory by roughly 2-3x for
++# typical desktop pages.
++[zram0]
++zram-size = min(ram / 2, 8192)
++compression-algorithm = zstd
++swap-priority = 100
+diff -ruN --no-dereference releng/airootfs/etc/tmpfiles.d/contuxt-live-home.conf profile/airootfs/etc/tmpfiles.d/contuxt-live-home.conf
+--- releng/airootfs/etc/tmpfiles.d/contuxt-live-home.conf
++++ profile/airootfs/etc/tmpfiles.d/contuxt-live-home.conf
+@@ -0,0 +1,3 @@
++# Populate the live user's home from /etc/skel at boot, as useradd -m would.
++C /home/contuxt 0700 contuxt contuxt - /etc/skel
++Z /home/contuxt - contuxt contuxt -
+diff -ruN --no-dereference releng/airootfs/etc/xdg/autostart/contuxt-session.desktop profile/airootfs/etc/xdg/autostart/contuxt-session.desktop
+--- releng/airootfs/etc/xdg/autostart/contuxt-session.desktop
++++ profile/airootfs/etc/xdg/autostart/contuxt-session.desktop
+@@ -0,0 +1,6 @@
++[Desktop Entry]
++Type=Application
++Name=Contuxt session setup
++Exec=/usr/local/bin/contuxt-session-setup
++OnlyShowIn=XFCE;
++NoDisplay=true
+diff -ruN --no-dereference releng/airootfs/etc/xdg/autostart/contuxt-welcome.desktop profile/airootfs/etc/xdg/autostart/contuxt-welcome.desktop
+--- releng/airootfs/etc/xdg/autostart/contuxt-welcome.desktop
++++ profile/airootfs/etc/xdg/autostart/contuxt-welcome.desktop
+@@ -0,0 +1,8 @@
++[Desktop Entry]
++Type=Application
++Name=Contuxt Welcome
++Exec=/usr/local/bin/contuxt-welcome --autostart
++Icon=contuxt-logo
++OnlyShowIn=XFCE;
++NoDisplay=true
++X-GNOME-Autostart-Delay=3
+diff -ruN --no-dereference releng/airootfs/etc/xdg/fastfetch/config.jsonc profile/airootfs/etc/xdg/fastfetch/config.jsonc
+--- releng/airootfs/etc/xdg/fastfetch/config.jsonc
++++ profile/airootfs/etc/xdg/fastfetch/config.jsonc
+@@ -0,0 +1,41 @@
++{
++  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
++  "logo": {
++    "type": "file",
++    "source": "/usr/share/contuxt/fastfetch-logo.txt",
++    "color": {
++      "1": "38;2;46;139;139",
++      "2": "38;2;95;196;196",
++      "3": "97"
++    },
++    "padding": { "top": 1, "right": 4 }
++  },
++  "display": {
++    "separator": "  ",
++    "color": {
++      "keys": "38;2;46;139;139",
++      "title": "38;2;95;196;196"
++    }
++  },
++  "modules": [
++    "title",
++    "separator",
++    "os",
++    "kernel",
++    "uptime",
++    "packages",
++    "shell",
++    "de",
++    "wm",
++    "theme",
++    "icons",
++    "terminal",
++    "cpu",
++    "gpu",
++    "memory",
++    "swap",
++    "localip",
++    "break",
++    "colors"
++  ]
++}
+diff -ruN --no-dereference releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
+--- releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
++++ profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
+@@ -0,0 +1,38 @@
++<?xml version="1.0" encoding="UTF-8"?>
++
++<!--
++  Backdrops are keyed by connector name. These cover the common virtual GPUs;
++  contuxt-session-setup handles anything else at first login.
++-->
++<channel name="xfce4-desktop" version="1.0">
++  <property name="backdrop" type="empty">
++    <property name="screen0" type="empty">
++      <property name="monitorVirtual-1" type="empty">
++        <property name="workspace0" type="empty">
++          <property name="last-image" type="string" value="/usr/share/backgrounds/contuxt/contuxt-2560x1440.png"/>
++          <property name="image-style" type="int" value="5"/>
++        </property>
++      </property>
++      <property name="monitorVirtual1" type="empty">
++        <property name="workspace0" type="empty">
++          <property name="last-image" type="string" value="/usr/share/backgrounds/contuxt/contuxt-2560x1440.png"/>
++          <property name="image-style" type="int" value="5"/>
++        </property>
++      </property>
++      <property name="monitor0" type="empty">
++        <property name="workspace0" type="empty">
++          <property name="last-image" type="string" value="/usr/share/backgrounds/contuxt/contuxt-2560x1440.png"/>
++          <property name="image-style" type="int" value="5"/>
++        </property>
++      </property>
++    </property>
++  </property>
++  <property name="desktop-icons" type="empty">
++    <property name="file-icons" type="empty">
++      <property name="show-home" type="bool" value="true"/>
++      <property name="show-filesystem" type="bool" value="false"/>
++      <property name="show-trash" type="bool" value="false"/>
++      <property name="show-removable" type="bool" value="true"/>
++    </property>
++  </property>
++</channel>
+diff -ruN --no-dereference releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+--- releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
++++ profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+@@ -0,0 +1,81 @@
++<?xml version="1.0" encoding="UTF-8"?>
++
++<channel name="xfce4-panel" version="1.0">
++  <property name="configver" type="int" value="2"/>
++  <property name="panels" type="array">
++    <value type="int" value="1"/>
++    <property name="dark-mode" type="bool" value="true"/>
++    <property name="panel-1" type="empty">
++      <property name="position" type="string" value="p=10;x=0;y=0"/>
++      <property name="length" type="double" value="100"/>
++      <property name="position-locked" type="bool" value="true"/>
++      <property name="size" type="uint" value="38"/>
++      <property name="icon-size" type="uint" value="22"/>
++      <property name="background-style" type="uint" value="1"/>
++      <property name="background-rgba" type="array">
++        <value type="double" value="0.071"/>
++        <value type="double" value="0.094"/>
++        <value type="double" value="0.110"/>
++        <value type="double" value="0.96"/>
++      </property>
++      <property name="plugin-ids" type="array">
++        <value type="int" value="1"/>
++        <value type="int" value="2"/>
++        <value type="int" value="3"/>
++        <value type="int" value="4"/>
++        <value type="int" value="5"/>
++        <value type="int" value="6"/>
++        <value type="int" value="7"/>
++        <value type="int" value="8"/>
++        <value type="int" value="9"/>
++        <value type="int" value="10"/>
++        <value type="int" value="11"/>
++      </property>
++    </property>
++  </property>
++  <property name="plugins" type="empty">
++    <property name="plugin-1" type="string" value="whiskermenu">
++      <property name="button-icon" type="string" value="contuxt-logo"/>
++      <property name="show-button-title" type="bool" value="false"/>
++    </property>
++    <property name="plugin-2" type="string" value="separator">
++      <property name="style" type="uint" value="0"/>
++    </property>
++    <property name="plugin-3" type="string" value="launcher">
++      <property name="items" type="array">
++        <value type="string" value="terminal.desktop"/>
++      </property>
++    </property>
++    <property name="plugin-4" type="string" value="launcher">
++      <property name="items" type="array">
++        <value type="string" value="firefox.desktop"/>
++      </property>
++    </property>
++    <property name="plugin-5" type="string" value="launcher">
++      <property name="items" type="array">
++        <value type="string" value="files.desktop"/>
++      </property>
++    </property>
++    <property name="plugin-6" type="string" value="separator">
++      <property name="style" type="uint" value="0"/>
++    </property>
++    <property name="plugin-7" type="string" value="tasklist">
++      <property name="grouping" type="uint" value="1"/>
++    </property>
++    <property name="plugin-8" type="string" value="separator">
++      <property name="expand" type="bool" value="true"/>
++      <property name="style" type="uint" value="0"/>
++    </property>
++    <property name="plugin-9" type="string" value="systray">
++      <property name="square-icons" type="bool" value="true"/>
++    </property>
++    <property name="plugin-10" type="string" value="pulseaudio">
++      <property name="enable-keyboard-shortcuts" type="bool" value="true"/>
++    </property>
++    <property name="plugin-11" type="string" value="clock">
++      <property name="mode" type="uint" value="2"/>
++      <property name="digital-layout" type="uint" value="3"/>
++      <property name="digital-time-format" type="string" value="%a %d %b  %H:%M"/>
++    </property>
++  </property>
++</channel>
+diff -ruN --no-dereference releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml
+--- releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml
++++ profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="UTF-8"?>
++
++<channel name="xfce4-power-manager" version="1.0">
++  <property name="xfce4-power-manager" type="empty">
++    <property name="dpms-enabled" type="bool" value="false"/>
++    <property name="blank-on-ac" type="int" value="0"/>
++    <property name="lock-screen-suspend-hibernate" type="bool" value="false"/>
++  </property>
++</channel>
+diff -ruN --no-dereference releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-screensaver.xml profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-screensaver.xml
+--- releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-screensaver.xml
++++ profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-screensaver.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="UTF-8"?>
++
++<!-- A live session has nothing to protect and a lock screen only gets in the way. -->
++<channel name="xfce4-screensaver" version="1.0">
++  <property name="saver" type="empty">
++    <property name="enabled" type="bool" value="false"/>
++  </property>
++  <property name="lock" type="empty">
++    <property name="enabled" type="bool" value="false"/>
++  </property>
++</channel>
+diff -ruN --no-dereference releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml
+--- releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml
++++ profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml
+@@ -0,0 +1,12 @@
++<?xml version="1.0" encoding="UTF-8"?>
++
++<channel name="xfce4-terminal" version="1.0">
++  <property name="font-use-system" type="bool" value="false"/>
++  <property name="font-name" type="string" value="JetBrains Mono 11"/>
++  <property name="misc-menubar-default" type="bool" value="false"/>
++  <property name="color-use-theme" type="bool" value="false"/>
++  <property name="color-foreground" type="string" value="#D8E2E2"/>
++  <property name="color-background" type="string" value="#12181C"/>
++  <property name="color-cursor" type="string" value="#2E8B8B"/>
++  <property name="color-palette" type="string" value="#1B2329;#D16969;#7FB685;#D7BA7D;#4F9BC7;#B48EAD;#2E8B8B;#C8D2D2;#3B4A52;#E58C8C;#9CD3A1;#E8CD94;#78B8DE;#CBA6C3;#5FC4C4;#F2F7F7"/>
++</channel>
+diff -ruN --no-dereference releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+--- releng/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
++++ profile/airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="UTF-8"?>
++
++<channel name="xfwm4" version="1.0">
++  <property name="general" type="empty">
++    <property name="theme" type="string" value="Materia-dark"/>
++    <property name="title_font" type="string" value="Noto Sans Bold 10"/>
++    <property name="title_alignment" type="string" value="center"/>
++    <property name="button_layout" type="string" value="O|HMC"/>
++    <property name="workspace_count" type="int" value="2"/>
++    <property name="use_compositing" type="bool" value="true"/>
++    <property name="show_dock_shadow" type="bool" value="false"/>
++  </property>
++</channel>
+diff -ruN --no-dereference releng/airootfs/usr/local/bin/contuxt-session-setup profile/airootfs/usr/local/bin/contuxt-session-setup
+--- releng/airootfs/usr/local/bin/contuxt-session-setup
++++ profile/airootfs/usr/local/bin/contuxt-session-setup
+@@ -0,0 +1,41 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-3.0-or-later
++#
++# One-time desktop setup for a new user, started from XDG autostart.
++#
++# xfdesktop keys the wallpaper on the output's connector name (Virtual-1,
++# Virtual1, VGA-1, ...), which depends on the hypervisor and graphics device,
++# so /etc/xdg can only cover the common ones. This sets the backdrop on every
++# property xfdesktop has registered and on every connected output, then turns
++# itself off for this account.
++set -u
++
++config=${XDG_CONFIG_HOME:-$HOME/.config}
++wallpaper=/usr/share/backgrounds/contuxt/contuxt-2560x1440.png
++
++# xfdesktop starts alongside us; give it time to register its properties.
++for _ in $(seq 20); do
++    xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -q '/last-image$' && break
++    sleep 1
++done
++
++props=$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep '/last-image$')
++for output in $(xrandr --listmonitors 2>/dev/null | awk 'NR > 1 { print $NF }'); do
++    for ws in 0 1; do
++        props+=$'\n'"/backdrop/screen0/monitor$output/workspace$ws/last-image"
++    done
++done
++
++sort -u <<<"$props" | while read -r prop; do
++    [ -n "$prop" ] || continue
++    xfconf-query -c xfce4-desktop -p "$prop" -n -t string -s "$wallpaper"
++    xfconf-query -c xfce4-desktop -p "${prop%/last-image}/image-style" -n -t int -s 5
++done
++
++mkdir -p "$config/autostart"
++cat > "$config/autostart/contuxt-session.desktop" <<'EOF'
++[Desktop Entry]
++Type=Application
++Name=Contuxt session setup
++Hidden=true
++EOF
+diff -ruN --no-dereference releng/airootfs/usr/local/bin/contuxt-sysreport profile/airootfs/usr/local/bin/contuxt-sysreport
+--- releng/airootfs/usr/local/bin/contuxt-sysreport
++++ profile/airootfs/usr/local/bin/contuxt-sysreport
+@@ -0,0 +1,60 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-3.0-or-later
++#
++# Summarise the hardware and the state of the Contuxt system changes.
++#
++# With --boot (used by contuxt-sysreport.service) the report is also saved to
++# /run/contuxt/boot-report.txt and CONTUXT_BOOT_OK is written to the kernel
++# log, which the automated boot test waits for.
++set -u
++
++row() { printf '  %-12s %s\n' "$1" "$2"; }
++
++report() {
++    local name cpu mem boot virt zram swap fw
++
++    name=$(. /etc/os-release && echo "${PRETTY_NAME:-$NAME}")
++    cpu=$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n1)
++    mem=$(free -h | awk '/^Mem:/ { print $2 " total, " $7 " available" }')
++
++    if [ -d /sys/firmware/efi ]; then
++        boot=UEFI
++    else
++        boot=BIOS
++    fi
++
++    # systemd-detect-virt prints "none" and exits non-zero on bare metal.
++    virt=$(systemd-detect-virt 2>/dev/null)
++    [ "$virt" = none ] && virt="none (bare metal)"
++
++    zram=$(zramctl --noheadings --raw --output NAME,DISKSIZE,DATA,COMPR,ALGORITHM 2>/dev/null |
++        awk '{ printf "%s %s, %s stored as %s (%s)\n", $1, $2, $3, $4, $5 }')
++    swap=$(swapon --noheadings --show=NAME,SIZE,USED,PRIO 2>/dev/null |
++        awk '{ printf "%s %s, %s used, priority %s\n", $1, $2, $3, $4 }')
++
++    if systemctl -q is-active contuxt-firewall.service; then
++        fw="active (inbound policy drop)"
++    else
++        fw="inactive"
++    fi
++
++    echo "$name"
++    row Kernel "$(uname -r)"
++    row CPU "${cpu:-unknown} ($(nproc) threads)"
++    row Memory "$mem"
++    row Boot "$boot"
++    row Hypervisor "$virt"
++    row zram "${zram:-not configured}"
++    row Swap "${swap:-none}"
++    row Firewall "$fw"
++    row Swappiness "$(cat /proc/sys/vm/swappiness)"
++}
++
++if [ "${1:-}" = --boot ]; then
++    mkdir -p /run/contuxt
++    report | tee /run/contuxt/boot-report.txt
++    echo "<5>contuxt-sysreport: CONTUXT_BOOT_OK" > /dev/kmsg
++    echo CONTUXT_BOOT_OK
++else
++    report
++fi
+diff -ruN --no-dereference releng/airootfs/usr/local/bin/contuxt-welcome profile/airootfs/usr/local/bin/contuxt-welcome
+--- releng/airootfs/usr/local/bin/contuxt-welcome
++++ profile/airootfs/usr/local/bin/contuxt-welcome
+@@ -0,0 +1,49 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-3.0-or-later
++#
++# Welcome window for the live session. Started with --autostart at login; it
++# then stays quiet once it has been closed with "Show at startup" unticked.
++set -u
++
++state=${XDG_CONFIG_HOME:-$HOME/.config}/contuxt/welcome-hidden
++
++if [ "${1:-}" = --autostart ] && [ -e "$state" ]; then
++    exit 0
++fi
++
++show=FALSE
++[ "${1:-}" = --autostart ] || { [ -e "$state" ] || show=TRUE; }
++
++text="<span size='x-large' weight='bold'>Welcome to Contuxt Linux</span>
++
++A live XFCE desktop for rescue work and for trying things out.
++Everything runs from memory: nothing touches your disks unless you ask,
++and changes are gone after a reboot.
++
++Swap is compressed in RAM (zram) and inbound network traffic is
++blocked by default. Run <tt>contuxt-sysreport</tt> to see both."
++
++result=$(yad --form \
++    --title="Welcome to Contuxt Linux" \
++    --window-icon=contuxt-logo \
++    --image=contuxt-logo \
++    --text="$text" \
++    --width=560 --fixed --center --borders=18 \
++    --field="Install to disk (archinstall):FBTN" \
++        "xfce4-terminal --title=archinstall -x sudo archinstall" \
++    --field="System info:FBTN" \
++        "xfce4-terminal --hold --title=System\ info -x sh -c 'fastfetch; contuxt-sysreport'" \
++    --field="Open README:FBTN" \
++        "xdg-open /usr/share/doc/contuxt/README.txt" \
++    --field="Show at startup:CHK" "$show" \
++    --button="Close!window-close:0")
++status=$?
++
++# Closing via the window manager (status 252) keeps the current setting.
++[ "$status" -eq 0 ] || exit 0
++
++mkdir -p "$(dirname "$state")"
++case $result in
++    *TRUE*) rm -f "$state" ;;
++    *) touch "$state" ;;
++esac
+diff -ruN --no-dereference releng/airootfs/usr/share/applications/contuxt-welcome.desktop profile/airootfs/usr/share/applications/contuxt-welcome.desktop
+--- releng/airootfs/usr/share/applications/contuxt-welcome.desktop
++++ profile/airootfs/usr/share/applications/contuxt-welcome.desktop
+@@ -0,0 +1,7 @@
++[Desktop Entry]
++Type=Application
++Name=Contuxt Welcome
++Comment=Introduction and shortcuts for the live system
++Exec=/usr/local/bin/contuxt-welcome
++Icon=contuxt-logo
++Categories=System;
+Binary files releng/airootfs/usr/share/backgrounds/contuxt/contuxt-1920x1080.png and profile/airootfs/usr/share/backgrounds/contuxt/contuxt-1920x1080.png differ
+Binary files releng/airootfs/usr/share/backgrounds/contuxt/contuxt-2560x1440.png and profile/airootfs/usr/share/backgrounds/contuxt/contuxt-2560x1440.png differ
+diff -ruN --no-dereference releng/airootfs/usr/share/contuxt/fastfetch-logo.txt profile/airootfs/usr/share/contuxt/fastfetch-logo.txt
+--- releng/airootfs/usr/share/contuxt/fastfetch-logo.txt
++++ profile/airootfs/usr/share/contuxt/fastfetch-logo.txt
+@@ -0,0 +1,12 @@
++$1    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
++$1  ▄██▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
++$1 ██▀
++$1 ██     $2▄▄▄▄▄▄▄▄▄▄
++$1 ██   $2▄█▀▀▀▀▀▀▀▀▀
++$1 ██   $2██     $3▄▄▄
++$1 ██   $2██     $3▀▀▀
++$1 ██   $2▀█▄▄▄▄▄▄▄▄▄
++$1 ██     $2▀▀▀▀▀▀▀▀▀▀
++$1 ██▄
++$1  ▀██▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
++$1    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+diff -ruN --no-dereference releng/airootfs/usr/share/contuxt/issue profile/airootfs/usr/share/contuxt/issue
+--- releng/airootfs/usr/share/contuxt/issue
++++ profile/airootfs/usr/share/contuxt/issue
+@@ -0,0 +1,2 @@
++\e[38;2;46;139;139mContuxt Linux\e[0m \r (\l)
++
+diff -ruN --no-dereference releng/airootfs/usr/share/contuxt/os-release profile/airootfs/usr/share/contuxt/os-release
+--- releng/airootfs/usr/share/contuxt/os-release
++++ profile/airootfs/usr/share/contuxt/os-release
+@@ -0,0 +1,12 @@
++NAME="Contuxt Linux"
++PRETTY_NAME="Contuxt Linux"
++ID=contuxt
++ID_LIKE=arch
++BUILD_ID=rolling
++VARIANT="Live"
++VARIANT_ID=live
++ANSI_COLOR="38;2;46;139;139"
++HOME_URL="https://github.com/Scottw985/contuxt-linux"
++DOCUMENTATION_URL="https://github.com/Scottw985/contuxt-linux#readme"
++BUG_REPORT_URL="https://github.com/Scottw985/contuxt-linux/issues"
++LOGO=contuxt-logo
+diff -ruN --no-dereference releng/airootfs/usr/share/doc/contuxt/README.txt profile/airootfs/usr/share/doc/contuxt/README.txt
+--- releng/airootfs/usr/share/doc/contuxt/README.txt
++++ profile/airootfs/usr/share/doc/contuxt/README.txt
+@@ -0,0 +1,41 @@
++Contuxt Linux
++=============
++
++Contuxt is a live desktop based on Arch Linux. It boots into XFCE as the
++user "contuxt" (password "contuxt"), who can use sudo without a password.
++Nothing is written to your disks unless you do it yourself.
++
++What is different from a plain Arch live ISO
++
++  Memory    Swap is a zstd-compressed block device in RAM (zram), sized at
++            half of physical memory up to 8 GiB. Check it with
++            "zramctl" and "swapon --show".
++
++  Firewall  Inbound connections are dropped unless they belong to a
++            connection this machine started. Loopback, ICMP and DHCP
++            replies are allowed. The rules live in /etc/contuxt/firewall.nft
++            and are loaded by contuxt-firewall.service.
++            "sudo nft list ruleset" shows them.
++
++  Kernel    Kernel pointers and dmesg are hidden from unprivileged users,
++            reverse-path filtering and SYN cookies are on, and ICMP
++            redirects are ignored. See /etc/sysctl.d/99-contuxt-*.conf.
++
++  Logging   The journal stays in RAM and is capped at 64 MiB.
++
++  Report    contuxt-sysreport prints CPU, memory, zram, firewall, boot mode
++            and hypervisor. The copy written at boot is in
++            /run/contuxt/boot-report.txt.
++
++Rescue tools
++
++  gparted, testdisk/photorec, ddrescue, fsarchiver, partclone, clonezilla,
++  smartmontools, nvme-cli, and the usual filesystem utilities.
++
++Installing
++
++  "sudo archinstall" installs Arch Linux to disk. The installed system is
++  plain Arch, not Contuxt.
++
++Source and build instructions:
++https://github.com/Scottw985/contuxt-linux
+Binary files releng/airootfs/usr/share/icons/hicolor/128x128/apps/contuxt-logo.png and profile/airootfs/usr/share/icons/hicolor/128x128/apps/contuxt-logo.png differ
+Binary files releng/airootfs/usr/share/icons/hicolor/16x16/apps/contuxt-logo.png and profile/airootfs/usr/share/icons/hicolor/16x16/apps/contuxt-logo.png differ
+Binary files releng/airootfs/usr/share/icons/hicolor/24x24/apps/contuxt-logo.png and profile/airootfs/usr/share/icons/hicolor/24x24/apps/contuxt-logo.png differ
+Binary files releng/airootfs/usr/share/icons/hicolor/256x256/apps/contuxt-logo.png and profile/airootfs/usr/share/icons/hicolor/256x256/apps/contuxt-logo.png differ
+Binary files releng/airootfs/usr/share/icons/hicolor/32x32/apps/contuxt-logo.png and profile/airootfs/usr/share/icons/hicolor/32x32/apps/contuxt-logo.png differ
+Binary files releng/airootfs/usr/share/icons/hicolor/48x48/apps/contuxt-logo.png and profile/airootfs/usr/share/icons/hicolor/48x48/apps/contuxt-logo.png differ
+Binary files releng/airootfs/usr/share/icons/hicolor/64x64/apps/contuxt-logo.png and profile/airootfs/usr/share/icons/hicolor/64x64/apps/contuxt-logo.png differ
+diff -ruN --no-dereference releng/airootfs/usr/share/icons/hicolor/scalable/apps/contuxt-logo.svg profile/airootfs/usr/share/icons/hicolor/scalable/apps/contuxt-logo.svg
+--- releng/airootfs/usr/share/icons/hicolor/scalable/apps/contuxt-logo.svg
++++ profile/airootfs/usr/share/icons/hicolor/scalable/apps/contuxt-logo.svg
+@@ -0,0 +1,8 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
++  <rect x="8" y="8" width="240" height="240" rx="56" fill="#12181C"/>
++  <path d="M184 60H108a44 44 0 0 0-44 44v48a44 44 0 0 0 44 44h76"
++        fill="none" stroke="#2E8B8B" stroke-width="22" stroke-linecap="round"/>
++  <path d="M164 100h-36a22 22 0 0 0-22 22v12a22 22 0 0 0 22 22h36"
++        fill="none" stroke="#5FC4C4" stroke-width="14" stroke-linecap="round"/>
++  <rect x="140" y="120" width="16" height="16" rx="4" fill="#E6F2F2"/>
++</svg>
+diff -ruN --no-dereference releng/airootfs/usr/share/lightdm/lightdm-gtk-greeter.conf.d/50-contuxt.conf profile/airootfs/usr/share/lightdm/lightdm-gtk-greeter.conf.d/50-contuxt.conf
+--- releng/airootfs/usr/share/lightdm/lightdm-gtk-greeter.conf.d/50-contuxt.conf
++++ profile/airootfs/usr/share/lightdm/lightdm-gtk-greeter.conf.d/50-contuxt.conf
+@@ -0,0 +1,9 @@
++[greeter]
++background=/usr/share/backgrounds/contuxt/contuxt-1920x1080.png
++user-background=false
++theme-name=Materia-dark
++icon-theme-name=Papirus-Dark
++font-name=Noto Sans 10
++default-user-image=/usr/share/pixmaps/contuxt-logo.png
++indicators=~host;~spacer;~clock;~spacer;~session;~power
++clock-format=%a %d %b  %H:%M
+Binary files releng/airootfs/usr/share/pixmaps/contuxt-logo.png and profile/airootfs/usr/share/pixmaps/contuxt-logo.png differ
+diff -ruN --no-dereference releng/efiboot/loader/entries/01-archiso-linux.conf profile/efiboot/loader/entries/01-archiso-linux.conf
+--- releng/efiboot/loader/entries/01-archiso-linux.conf
++++ profile/efiboot/loader/entries/01-archiso-linux.conf
+@@ -1,4 +1,4 @@
+-title    Arch Linux install medium (%ARCH%, UEFI)
++title    Contuxt Linux live (%ARCH%, UEFI)
+ sort-key 01
+ linux    /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux
+ initrd   /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+diff -ruN --no-dereference releng/efiboot/loader/entries/02-archiso-speech-linux.conf profile/efiboot/loader/entries/02-archiso-speech-linux.conf
+--- releng/efiboot/loader/entries/02-archiso-speech-linux.conf
++++ profile/efiboot/loader/entries/02-archiso-speech-linux.conf
+@@ -1,4 +1,4 @@
+-title    Arch Linux install medium (%ARCH%, UEFI) with speech
++title    Contuxt Linux live (%ARCH%, UEFI) with speech
+ sort-key 02
+ linux    /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux
+ initrd   /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+diff -ruN --no-dereference releng/efiboot/loader/loader.conf profile/efiboot/loader/loader.conf
+--- releng/efiboot/loader/loader.conf
++++ profile/efiboot/loader/loader.conf
+@@ -1,3 +1,3 @@
+-timeout 15
++timeout 5
+ default 01-archiso-linux.conf
+ beep on
+diff -ruN --no-dereference releng/grub/grub.cfg profile/grub/grub.cfg
+--- releng/grub/grub.cfg
++++ profile/grub/grub.cfg
+@@ -53,19 +53,19 @@
+ 
+ # Set default menu entry
+ default=archlinux
+-timeout=15
++timeout=5
+ timeout_style=menu
+ 
+ 
+ # Menu entries
+ 
+-menuentry "Arch Linux install medium (%ARCH%, ${archiso_platform})" --class arch --class gnu-linux --class gnu --class os --id 'archlinux' {
++menuentry "Contuxt Linux live (%ARCH%, ${archiso_platform})" --class arch --class gnu-linux --class gnu --class os --id 'archlinux' {
+     set gfxpayload=keep
+     linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% %KERNEL_PARAMS%
+     initrd /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+ }
+ 
+-menuentry "Arch Linux install medium with speakup screen reader (%ARCH%, ${archiso_platform})" --hotkey s --class arch --class gnu-linux --class gnu --class os --id 'archlinux-accessibility' {
++menuentry "Contuxt Linux live with speakup screen reader (%ARCH%, ${archiso_platform})" --hotkey s --class arch --class gnu-linux --class gnu --class os --id 'archlinux-accessibility' {
+     set gfxpayload=keep
+     linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% accessibility=on %KERNEL_PARAMS%
+     initrd /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+diff -ruN --no-dereference releng/grub/loopback.cfg profile/grub/loopback.cfg
+--- releng/grub/loopback.cfg
++++ profile/grub/loopback.cfg
+@@ -36,13 +36,13 @@
+ 
+ # Menu entries
+ 
+-menuentry "Arch Linux install medium (%ARCH%, ${archiso_platform})" --class arch --class gnu-linux --class gnu --class os --id 'archlinux' {
++menuentry "Contuxt Linux live (%ARCH%, ${archiso_platform})" --class arch --class gnu-linux --class gnu --class os --id 'archlinux' {
+     set gfxpayload=keep
+     linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% img_dev=UUID=${archiso_img_dev_uuid} img_loop="${iso_path}" %KERNEL_PARAMS%
+     initrd /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+ }
+ 
+-menuentry "Arch Linux install medium with speakup screen reader (%ARCH%, ${archiso_platform})" --hotkey s --class arch --class gnu-linux --class gnu --class os --id 'archlinux-accessibility' {
++menuentry "Contuxt Linux live with speakup screen reader (%ARCH%, ${archiso_platform})" --hotkey s --class arch --class gnu-linux --class gnu --class os --id 'archlinux-accessibility' {
+     set gfxpayload=keep
+     linux /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux archisobasedir=%INSTALL_DIR% img_dev=UUID=${archiso_img_dev_uuid} img_loop="${iso_path}" accessibility=on %KERNEL_PARAMS%
+     initrd /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+diff -ruN --no-dereference releng/packages.x86_64 profile/packages.x86_64
+--- releng/packages.x86_64
++++ profile/packages.x86_64
+@@ -126,3 +126,41 @@
+ xfsprogs
+ xl2tpd
+ zsh
++
++# Contuxt: desktop
++gvfs
++lightdm
++lightdm-gtk-greeter
++lightdm-gtk-greeter-settings
++xfce4
++xfce4-goodies
++xorg-server
++xorg-xrandr
++# Contuxt: appearance
++materia-gtk-theme
++noto-fonts
++noto-fonts-emoji
++papirus-icon-theme
++ttf-dejavu
++ttf-jetbrains-mono
++# Contuxt: networking, audio, VM integration
++network-manager-applet
++networkmanager
++pavucontrol
++pipewire
++pipewire-pulse
++spice-vdagent
++wireplumber
++# Contuxt: applications
++btop
++fastfetch
++firefox
++flameshot
++git
++gparted
++keepassxc
++neovim
++yad
++# Contuxt: system changes
++nftables
++zram-generator
+diff -ruN --no-dereference releng/pacman.conf profile/pacman.conf
+--- releng/pacman.conf
++++ profile/pacman.conf
+@@ -36,6 +36,8 @@
+ #CheckSpace
+ #VerbosePkgLists
+ ParallelDownloads = 5
++# The archive is a single slow host; let transfers crawl rather than abort.
++DisableDownloadTimeout
+ #DownloadUser = alpm
+ #DisableSandbox
+ 
+@@ -76,13 +78,13 @@
+ #Include = /etc/pacman.d/mirrorlist
+ 
+ [core]
+-Include = /etc/pacman.d/mirrorlist
++Server = https://archive.archlinux.org/repos/2026/11/25/$repo/os/$arch
+ 
+ #[extra-testing]
+ #Include = /etc/pacman.d/mirrorlist
+ 
+ [extra]
+-Include = /etc/pacman.d/mirrorlist
++Server = https://archive.archlinux.org/repos/2026/11/25/$repo/os/$arch
+ 
+ # If you want to run 32 bit applications on your x86_64 system,
+ # enable the multilib repositories as required here.
+diff -ruN --no-dereference releng/profiledef.sh profile/profiledef.sh
+--- releng/profiledef.sh
++++ profile/profiledef.sh
+@@ -1,12 +1,12 @@
+ #!/usr/bin/env bash
+ # shellcheck disable=SC2034
+ 
+-iso_name="archlinux"
+-iso_label="ARCH_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
+-iso_publisher="Arch Linux <https://archlinux.org>"
+-iso_application="Arch Linux Live/Rescue DVD"
++iso_name="contuxt"
++iso_label="CONTUXT_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
++iso_publisher="Contuxt Linux <https://github.com/Scottw985/contuxt-linux>"
++iso_application="Contuxt Linux Live/Rescue"
+ iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
+-install_dir="arch"
++install_dir="contuxt"
+ bootmodes=('bios.syslinux'
+            'uefi.systemd-boot')
+ pacman_conf="pacman.conf"
+@@ -16,9 +16,15 @@
+ kernel_params_aarch64="clk_ignore_unused pd_ignore_unused arm64.nopauth"
+ file_permissions=(
+   ["/etc/shadow"]="0:0:400"
++  ["/etc/gshadow"]="0:0:400"
++  ["/etc/sudoers.d"]="0:0:750"
++  ["/etc/sudoers.d/10-contuxt-live"]="0:0:440"
+   ["/root"]="0:0:750"
+   ["/root/.automated_script.sh"]="0:0:755"
+   ["/root/.gnupg"]="0:0:700"
++  ["/usr/local/bin/contuxt-session-setup"]="0:0:755"
++  ["/usr/local/bin/contuxt-sysreport"]="0:0:755"
++  ["/usr/local/bin/contuxt-welcome"]="0:0:755"
+   ["/usr/local/bin/choose-mirror"]="0:0:755"
+   ["/usr/local/bin/Installation_guide"]="0:0:755"
+   ["/usr/local/bin/livecd-sound"]="0:0:755"
+diff -ruN --no-dereference releng/syslinux/archiso_head.cfg profile/syslinux/archiso_head.cfg
+--- releng/syslinux/archiso_head.cfg
++++ profile/syslinux/archiso_head.cfg
+@@ -1,6 +1,6 @@
+ SERIAL 0 115200
+ UI vesamenu.c32
+-MENU TITLE Arch Linux
++MENU TITLE Contuxt Linux
+ MENU BACKGROUND splash.png
+ 
+ MENU WIDTH 78
+@@ -14,15 +14,15 @@
+ 
+ # Refer to https://wiki.syslinux.org/wiki/index.php/Comboot/menu.c32
+ 
+-MENU COLOR border       30;44   #40ffffff #a0000000 std
+-MENU COLOR title        1;36;44 #9033ccff #a0000000 std
+-MENU COLOR sel          7;37;40 #e0ffffff #20ffffff all
+-MENU COLOR unsel        37;44   #50ffffff #a0000000 std
+-MENU COLOR help         37;40   #c0ffffff #a0000000 std
+-MENU COLOR timeout_msg  37;40   #80ffffff #00000000 std
+-MENU COLOR timeout      1;37;40 #c0ffffff #00000000 std
+-MENU COLOR msg07        37;40   #90ffffff #a0000000 std
+-MENU COLOR tabmsg       31;40   #30ffffff #00000000 std
++MENU COLOR border       30;44   #602e8b8b #00000000 none
++MENU COLOR title        1;36;44 #ff5fc4c4 #00000000 none
++MENU COLOR sel          7;37;40 #ffffffff #e02e8b8b none
++MENU COLOR unsel        37;44   #c0d8e2e2 #00000000 none
++MENU COLOR help         37;40   #c0d8e2e2 #00000000 none
++MENU COLOR timeout_msg  37;40   #80d8e2e2 #00000000 none
++MENU COLOR timeout      1;37;40 #ff5fc4c4 #00000000 none
++MENU COLOR msg07        37;40   #90d8e2e2 #00000000 none
++MENU COLOR tabmsg       31;40   #605fc4c4 #00000000 none
+ 
+ MENU CLEAR
+ MENU IMMEDIATE
+diff -ruN --no-dereference releng/syslinux/archiso_pxe-linux.cfg profile/syslinux/archiso_pxe-linux.cfg
+--- releng/syslinux/archiso_pxe-linux.cfg
++++ profile/syslinux/archiso_pxe-linux.cfg
+@@ -1,9 +1,9 @@
+ LABEL arch_nbd
+ TEXT HELP
+-Boot the Arch Linux install medium using NBD.
+-It allows you to install Arch Linux or perform system maintenance.
++Boot the Contuxt Linux live desktop using NBD.
++Use it for rescue work, or to install Arch Linux with archinstall.
+ ENDTEXT
+-MENU LABEL Arch Linux install medium (%ARCH%, NBD)
++MENU LABEL Contuxt Linux live (%ARCH%, NBD)
+ LINUX ::/%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux
+ INITRD ::/%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+ APPEND archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% archiso_nbd_srv=${pxeserver} cms_verify=y %KERNEL_PARAMS%
+@@ -11,10 +11,10 @@
+ 
+ LABEL arch_nfs
+ TEXT HELP
+-Boot the Arch Linux live medium using NFS.
+-It allows you to install Arch Linux or perform system maintenance.
++Boot the Contuxt Linux live desktop using NFS.
++Use it for rescue work, or to install Arch Linux with archinstall.
+ ENDTEXT
+-MENU LABEL Arch Linux install medium (%ARCH%, NFS)
++MENU LABEL Contuxt Linux live (%ARCH%, NFS)
+ LINUX ::/%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux
+ INITRD ::/%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+ APPEND archisobasedir=%INSTALL_DIR% archiso_nfs_srv=${pxeserver}:/run/archiso/bootmnt cms_verify=y %KERNEL_PARAMS%
+@@ -22,10 +22,10 @@
+ 
+ LABEL arch_http
+ TEXT HELP
+-Boot the Arch Linux live medium using HTTP.
+-It allows you to install Arch Linux or perform system maintenance.
++Boot the Contuxt Linux live desktop using HTTP.
++Use it for rescue work, or to install Arch Linux with archinstall.
+ ENDTEXT
+-MENU LABEL Arch Linux install medium (%ARCH%, HTTP)
++MENU LABEL Contuxt Linux live (%ARCH%, HTTP)
+ LINUX ::/%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux
+ INITRD ::/%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+ APPEND archisobasedir=%INSTALL_DIR% archiso_http_srv=http://${pxeserver}/ cms_verify=y %KERNEL_PARAMS%
+diff -ruN --no-dereference releng/syslinux/archiso_sys-linux.cfg profile/syslinux/archiso_sys-linux.cfg
+--- releng/syslinux/archiso_sys-linux.cfg
++++ profile/syslinux/archiso_sys-linux.cfg
+@@ -1,20 +1,20 @@
+-LABEL arch
++LABEL contuxt
+ TEXT HELP
+-Boot the Arch Linux install medium on BIOS.
+-It allows you to install Arch Linux or perform system maintenance.
++Boot the Contuxt Linux live desktop on BIOS.
++Use it for rescue work, or to install Arch Linux with archinstall.
+ ENDTEXT
+-MENU LABEL Arch Linux install medium (%ARCH%, BIOS)
++MENU LABEL Contuxt Linux live (%ARCH%, BIOS)
+ LINUX /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux
+ INITRD /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+ APPEND archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% %KERNEL_PARAMS%
+ 
+ # Accessibility boot option
+-LABEL archspeech
++LABEL contuxtspeech
+ TEXT HELP
+-Boot the Arch Linux install medium on BIOS with speakup screen reader.
+-It allows you to install Arch Linux or perform system maintenance with speech feedback.
++Boot the Contuxt Linux live desktop on BIOS with speakup screen reader.
++Use it for rescue work or installation with speech feedback.
+ ENDTEXT
+-MENU LABEL Arch Linux install medium (%ARCH%, BIOS) with ^speech
++MENU LABEL Contuxt Linux live (%ARCH%, BIOS) with ^speech
+ LINUX /%INSTALL_DIR%/boot/%ARCH%/vmlinuz-linux
+ INITRD /%INSTALL_DIR%/boot/%ARCH%/initramfs-linux.img
+ APPEND archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% accessibility=on %KERNEL_PARAMS%
+diff -ruN --no-dereference releng/syslinux/archiso_sys.cfg profile/syslinux/archiso_sys.cfg
+--- releng/syslinux/archiso_sys.cfg
++++ profile/syslinux/archiso_sys.cfg
+@@ -1,7 +1,7 @@
+ INCLUDE archiso_head.cfg
+ 
+-DEFAULT arch
+-TIMEOUT 150
++DEFAULT contuxt
++TIMEOUT 50
+ 
+ INCLUDE archiso_sys-linux.cfg
+ 
+Binary files releng/syslinux/splash.png and profile/syslinux/splash.png differ
+
+# Symlinks (service enablement): - releng only, + profile only
+
+- airootfs/etc/resolv.conf -> /run/systemd/resolve/stub-resolv.conf
+- airootfs/etc/systemd/system/dbus-org.freedesktop.network1.service -> /usr/lib/systemd/system/systemd-networkd.service
+- airootfs/etc/systemd/system/dbus-org.freedesktop.resolve1.service -> /usr/lib/systemd/system/systemd-resolved.service
++ airootfs/etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service -> /usr/lib/systemd/system/NetworkManager-dispatcher.service
++ airootfs/etc/systemd/system/display-manager.service -> /usr/lib/systemd/system/lightdm.service
++ airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service -> /usr/lib/systemd/system/NetworkManager.service
++ airootfs/etc/systemd/system/multi-user.target.wants/contuxt-sysreport.service -> ../contuxt-sysreport.service
+- airootfs/etc/systemd/system/multi-user.target.wants/iwd.service -> /usr/lib/systemd/system/iwd.service
+- airootfs/etc/systemd/system/multi-user.target.wants/systemd-networkd.service -> /usr/lib/systemd/system/systemd-networkd.service
+- airootfs/etc/systemd/system/multi-user.target.wants/systemd-resolved.service -> /usr/lib/systemd/system/systemd-resolved.service
+- airootfs/etc/systemd/system/network-online.target.wants/systemd-networkd-wait-online.service -> /usr/lib/systemd/system/systemd-networkd-wait-online.service
++ airootfs/etc/systemd/system/network-online.target.wants/NetworkManager-wait-online.service -> /usr/lib/systemd/system/NetworkManager-wait-online.service
+- airootfs/etc/systemd/system/sockets.target.wants/systemd-networkd.socket -> /usr/lib/systemd/system/systemd-networkd.socket
++ airootfs/etc/systemd/system/sockets.target.wants/spice-vdagentd.socket -> /usr/lib/systemd/system/spice-vdagentd.socket
++ airootfs/etc/systemd/system/sysinit.target.wants/contuxt-firewall.service -> ../contuxt-firewall.service

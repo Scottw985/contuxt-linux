@@ -1,0 +1,112 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          docker image prune --all --force
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      # The Arch Linux Archive is a single, often slow host. Packages are keyed
+      # on the snapshot date and package list so a change to either refetches.
+      - name: Restore package cache
+        uses: actions/cache@v4
+        with:
+          path: pkgcache
+          key: pkgcache-${{ hashFiles('source/build.env', 'source/profile/packages.x86_64') }}
+          restore-keys: pkgcache-
+
+      - name: Build ISO
+        env:
+          PKG_CACHE: ${{ github.workspace }}/pkgcache
+        run: make -C source build
+
+      - name: Check ISO size
+        run: |
+          size=$(stat -c %s source/out/*.iso)
+          echo "ISO size: $((size / 1024 / 1024)) MiB"
+          if [ "$size" -ge $((2 * 1024 * 1024 * 1024)) ]; then
+            echo "::error::ISO exceeds the 2 GiB release asset limit"
+            exit 1
+          fi
+
+      - name: Verify ISO contents
+        run: make -C source verify
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iso
+          path: |
+            source/out/*.iso
+            source/out/*.iso.sha256
+          compression-level: 0
+          retention-days: 14
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso
+          path: source/out
+
+      - name: Enable KVM
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "No KVM on this runner; the boot test will use emulation"
+          fi
+
+      - name: Boot test
+        run: make -C source test
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: serial-log
+          path: source/out/serial.log
+
+  release:
+    needs: [build, test]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso
+          path: out
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/*.iso out/*.iso.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "Contuxt Linux $GITHUB_REF_NAME" \
+            --notes "Built from $GITHUB_SHA. Verify with: sha256sum -c *.iso.sha256"

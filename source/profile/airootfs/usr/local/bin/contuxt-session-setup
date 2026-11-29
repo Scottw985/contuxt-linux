@@ -1,0 +1,41 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# One-time desktop setup for a new user, started from XDG autostart.
+#
+# xfdesktop keys the wallpaper on the output's connector name (Virtual-1,
+# Virtual1, VGA-1, ...), which depends on the hypervisor and graphics device,
+# so /etc/xdg can only cover the common ones. This sets the backdrop on every
+# property xfdesktop has registered and on every connected output, then turns
+# itself off for this account.
+set -u
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+wallpaper=/usr/share/backgrounds/contuxt/contuxt-2560x1440.png
+
+# xfdesktop starts alongside us; give it time to register its properties.
+for _ in $(seq 20); do
+    xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -q '/last-image$' && break
+    sleep 1
+done
+
+props=$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep '/last-image$')
+for output in $(xrandr --listmonitors 2>/dev/null | awk 'NR > 1 { print $NF }'); do
+    for ws in 0 1; do
+        props+=$'\n'"/backdrop/screen0/monitor$output/workspace$ws/last-image"
+    done
+done
+
+sort -u <<<"$props" | while read -r prop; do
+    [ -n "$prop" ] || continue
+    xfconf-query -c xfce4-desktop -p "$prop" -n -t string -s "$wallpaper"
+    xfconf-query -c xfce4-desktop -p "${prop%/last-image}/image-style" -n -t int -s 5
+done
+
+mkdir -p "$config/autostart"
+cat > "$config/autostart/contuxt-session.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Contuxt session setup
+Hidden=true
+EOF

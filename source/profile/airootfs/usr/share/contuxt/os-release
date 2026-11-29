@@ -1,0 +1,12 @@
+NAME="Contuxt Linux"
+PRETTY_NAME="Contuxt Linux"
+ID=contuxt
+ID_LIKE=arch
+BUILD_ID=rolling
+VARIANT="Live"
+VARIANT_ID=live
+ANSI_COLOR="38;2;46;139;139"
+HOME_URL="https://github.com/Scottw985/contuxt-linux"
+DOCUMENTATION_URL="https://github.com/Scottw985/contuxt-linux#readme"
+BUG_REPORT_URL="https://github.com/Scottw985/contuxt-linux/issues"
+LOGO=contuxt-logo

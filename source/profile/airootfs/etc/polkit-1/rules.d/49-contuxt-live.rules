@@ -1,0 +1,7 @@
+// Match the sudoers rule for the live session so graphical tools that use
+// pkexec (GParted, for one) work without an authentication agent.
+polkit.addRule(function (action, subject) {
+    if (subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});

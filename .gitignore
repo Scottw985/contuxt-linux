@@ -1,0 +1,4 @@
+/source/out/
+/source/work/
+*.iso
+*.qcow2

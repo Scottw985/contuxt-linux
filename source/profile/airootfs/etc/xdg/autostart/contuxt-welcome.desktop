@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Contuxt Welcome
+Exec=/usr/local/bin/contuxt-welcome --autostart
+Icon=contuxt-logo
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-Delay=3

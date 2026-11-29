@@ -1,0 +1,60 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Summarise the hardware and the state of the Contuxt system changes.
+#
+# With --boot (used by contuxt-sysreport.service) the report is also saved to
+# /run/contuxt/boot-report.txt and CONTUXT_BOOT_OK is written to the kernel
+# log, which the automated boot test waits for.
+set -u
+
+row() { printf '  %-12s %s\n' "$1" "$2"; }
+
+report() {
+    local name cpu mem boot virt zram swap fw
+
+    name=$(. /etc/os-release && echo "${PRETTY_NAME:-$NAME}")
+    cpu=$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n1)
+    mem=$(free -h | awk '/^Mem:/ { print $2 " total, " $7 " available" }')
+
+    if [ -d /sys/firmware/efi ]; then
+        boot=UEFI
+    else
+        boot=BIOS
+    fi
+
+    # systemd-detect-virt prints "none" and exits non-zero on bare metal.
+    virt=$(systemd-detect-virt 2>/dev/null)
+    [ "$virt" = none ] && virt="none (bare metal)"
+
+    zram=$(zramctl --noheadings --raw --output NAME,DISKSIZE,DATA,COMPR,ALGORITHM 2>/dev/null |
+        awk '{ printf "%s %s, %s stored as %s (%s)\n", $1, $2, $3, $4, $5 }')
+    swap=$(swapon --noheadings --show=NAME,SIZE,USED,PRIO 2>/dev/null |
+        awk '{ printf "%s %s, %s used, priority %s\n", $1, $2, $3, $4 }')
+
+    if systemctl -q is-active contuxt-firewall.service; then
+        fw="active (inbound policy drop)"
+    else
+        fw="inactive"
+    fi
+
+    echo "$name"
+    row Kernel "$(uname -r)"
+    row CPU "${cpu:-unknown} ($(nproc) threads)"
+    row Memory "$mem"
+    row Boot "$boot"
+    row Hypervisor "$virt"
+    row zram "${zram:-not configured}"
+    row Swap "${swap:-none}"
+    row Firewall "$fw"
+    row Swappiness "$(cat /proc/sys/vm/swappiness)"
+}
+
+if [ "${1:-}" = --boot ]; then
+    mkdir -p /run/contuxt
+    report | tee /run/contuxt/boot-report.txt
+    echo "<5>contuxt-sysreport: CONTUXT_BOOT_OK" > /dev/kmsg
+    echo CONTUXT_BOOT_OK
+else
+    report
+fi

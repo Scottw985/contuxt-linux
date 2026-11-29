@@ -1,0 +1,28 @@
+#!/usr/bin/nft -f
+# Default-deny inbound filter. Outbound and forwarded traffic are untouched.
+#
+# Everything lives in its own table so loading and unloading never touches
+# rules from other software (Docker, libvirt, a user's own nftables.conf).
+
+# Create-then-delete makes reloading idempotent.
+table inet contuxt
+delete table inet contuxt
+
+table inet contuxt {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        ct state invalid drop
+        ct state { established, related } accept
+        iifname "lo" accept
+
+        meta l4proto icmp accept
+        meta l4proto ipv6-icmp accept
+
+        # DHCP replies can arrive before conntrack has seen a request.
+        udp sport 67 udp dport 68 accept
+        ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+
+        counter comment "dropped by policy"
+    }
+}

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Contuxt Welcome
+Comment=Introduction and shortcuts for the live system
+Exec=/usr/local/bin/contuxt-welcome
+Icon=contuxt-logo
+Categories=System;

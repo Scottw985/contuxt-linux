@@ -1,0 +1,13 @@
+[Unit]
+Description=Contuxt boot report
+Documentation=file:///usr/share/doc/contuxt/README.txt
+After=contuxt-firewall.service swap.target network.target systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/contuxt-sysreport --boot
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

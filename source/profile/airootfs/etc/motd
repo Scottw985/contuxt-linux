@@ -1,0 +1,12 @@
+
+Welcome to [38;2;46;139;139mContuxt Linux[0m, a live desktop and rescue system.
+
+  [36mcontuxt-sysreport[0m        hardware, boot mode, zram and firewall summary
+  [36mfastfetch[0m                system overview
+  [36mnmtui[0m                    connect to a wired or wireless network
+  [36msudo nft list ruleset[0m    show the inbound firewall rules
+  [36marchinstall[0m              install Arch Linux to disk
+
+The graphical session runs on tty7 (Ctrl+Alt+F7). Live user: contuxt / contuxt.
+Nothing is written to disk; all changes are lost on reboot.
+

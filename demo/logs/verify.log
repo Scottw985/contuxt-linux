@@ -1,0 +1,74 @@
+scripts/in-container.sh scripts/verify-iso.sh
+ISO: out/contuxt-2026.11.28-x86_64.iso
+Metadata
+  ok    volume id starts with CONTUXT_
+  ok    publisher is Contuxt Linux
+  ok    application is Contuxt Linux
+  ok    file name is contuxt-*.iso
+Boot menus
+  ok    syslinux entries say Contuxt Linux
+  ok    syslinux title is Contuxt Linux
+  ok    syslinux splash is 640x480
+  ok    no Arch Linux labels left in syslinux
+  ok    systemd-boot entry says Contuxt Linux
+Root filesystem
+  ok    os-release ID=contuxt
+  ok    os-release ID_LIKE=arch
+  ok    os-release NAME
+  ok    /etc/issue branded
+  ok    /etc/motd branded
+  ok    hostname is contuxt
+  ok    build-only pacman hooks removed
+  ok    fastfetch config present
+  ok    prompt script present
+  ok    wallpaper present
+  ok    logo icon present
+  ok    live user in passwd
+  ok    live user has a password hash
+  ok    live user in wheel
+  ok    live user in autologin
+  ok    sudoers drop-in is 0440 root
+  ok    shadow is 0400 root
+  ok    contuxt-sysreport is 0755
+  ok    contuxt-welcome is 0755
+  ok    contuxt-session-setup is 0755
+  ok    LightDM autologin drop-in
+Services
+  ok    display-manager -> lightdm
+  ok    NetworkManager enabled
+  ok    contuxt-firewall enabled
+  ok    contuxt-sysreport enabled
+  ok    systemd-networkd not enabled
+  ok    systemd-resolved not enabled
+  ok    iwd not enabled
+  ok    preset keeps networkd off
+  ok    preset keeps resolved off
+System changes
+  ok    zram-generator config
+  ok    zram sysctl
+  ok    hardening sysctl
+  ok    firewall ruleset
+  ok    journald drop-in
+Packages
+  ok    xfce4-session installed
+  ok    lightdm installed
+  ok    networkmanager installed
+  ok    firefox installed
+  ok    btop installed
+  ok    neovim installed
+  ok    git installed
+  ok    fastfetch installed
+  ok    tmux installed
+  ok    gparted installed
+  ok    keepassxc installed
+  ok    flameshot installed
+  ok    testdisk installed
+  ok    yad installed
+  ok    zram-generator installed
+  ok    nftables installed
+  ok    materia-gtk-theme installed
+  ok    papirus-icon-theme installed
+  ok    spice-vdagent installed
+  ok    pipewire installed
+
+All checks passed

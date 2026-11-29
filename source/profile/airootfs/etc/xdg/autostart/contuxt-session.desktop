@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Contuxt session setup
+Exec=/usr/local/bin/contuxt-session-setup
+OnlyShowIn=XFCE;
+NoDisplay=true
